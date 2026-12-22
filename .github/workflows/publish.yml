@@ -1,0 +1,50 @@
+name: Publish HitStory
+
+on:
+  schedule:
+    # Each song's time lives in schedule.json. GitHub often starts cron runs late,
+    # so we check every 30 minutes from 07:15 to 23:45 Bucharest (05:15-21:45 UTC
+    # in winter). With an empty schedule.json a run simply does nothing.
+    - cron: "15,45 5-21 * * *"
+  workflow_dispatch:
+    inputs:
+      song_number:
+        description: "Song number to publish (leave empty = next due song)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Test only (create containers, do NOT publish)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish to Instagram
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: "17841413523473830"
+          SONG_NUMBER: ${{ github.event.inputs.song_number }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run || 'false' }}
+        run: python3 publish.py
+
+      - name: Save posting log
+        run: |
+          if [ -n "$(git status --porcelain posted.json)" ]; then
+            git config user.name "iliaCollections bot"
+            git config user.email "actions@github.com"
+            git add posted.json
+            git commit -m "Posted song $(python3 -c 'import json;print(max(json.load(open("posted.json"))))')"
+            git push
+          fi
